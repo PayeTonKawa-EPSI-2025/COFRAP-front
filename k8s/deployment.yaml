@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cofrap-frontend
+  namespace: default
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: cofrap-frontend
+  template:
+    metadata:
+      labels:
+        app: cofrap-frontend
+    spec:
+      containers:
+      - name: frontend
+        image: cofrap-frontend:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 3000
+        env:
+        - name: VITE_API_URL
+          valueFrom:
+            configMapKeyRef:
+              name: cofrap-frontend-config
+              key: api-url
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 3000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cofrap-frontend
+  namespace: default
+spec:
+  type: ClusterIP
+  ports:
+  - port: 80
+    targetPort: 3000
+    protocol: TCP
+  selector:
+    app: cofrap-frontend
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cofrap-frontend-config
+  namespace: default
+data:
+  api-url: "https://openfaas.dev.nimzero.fr"
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cofrap-frontend
+  namespace: default
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    traefik.ingress.kubernetes.io/router.entrypoints: "web,websecure"
+spec:
+  ingressClassName: traefik
+  tls:
+  - hosts:
+    - cofrap.dev.nimzero.fr
+    secretName: cofrap-frontend-tls
+  rules:
+  - host: cofrap.dev.nimzero.fr
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: cofrap-frontend
+            port:
+              number: 80
